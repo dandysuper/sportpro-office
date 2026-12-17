@@ -134,7 +134,7 @@ dialog.dlg .btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;ma
     <button id="bzone" style="width:100%;margin-bottom:4px">✎ Редактировать зоны</button>
     <div id="schemeBox"><h2>Схема помещения</h2>
     <button id="bsch" style="width:100%;margin-bottom:4px">⬆ Загрузить схему</button>
-    <div id="schTools" hidden><button id="bcal" style="width:100%;margin-bottom:4px">📏 Масштаб по схеме</button><button id="bai" style="width:100%;margin-bottom:4px">✨ Черновик стен от Claude</button>
+    <div id="schTools" hidden><button id="bruler" style="width:100%;margin-bottom:4px" title="Два щелчка — покажет расстояние в метрах">📐 Рулетка</button><button id="bcal" style="width:100%;margin-bottom:4px">📏 Масштаб по схеме</button><button id="bai" style="width:100%;margin-bottom:4px">✨ Черновик стен от Claude</button>
     <label class="hint" style="display:flex;gap:6px;align-items:center">Прозрачность <input type="range" id="ulop" min="0.1" max="1" step="0.05" style="flex:1"></label></div>
     <input type="file" id="fsch" accept="image/*,application/pdf" hidden></div>
     <h2>Добавить тип</h2>
@@ -534,8 +534,9 @@ async function attachScheme(file,kind){if(!file||!P)return;if(!assetsNS){status(
 $('bsch').onclick=()=>$('fsch').click();
 $('fsch').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)attachScheme(f,'sketch')};
 $('ulop').oninput=e=>{if(P&&P.underlay){P.underlay.opacity=+e.target.value;touch(true);render()}};
+$('bruler').onclick=()=>{if(!P)return;if(zoneMode)setZoneMode(false);calib={pts:[],measure:true};svg.classList.add('drawing');status('Рулетка: щёлкните две точки');render()};
 $('bcal').onclick=()=>{if(!P||!P.underlay)return;if(zoneMode)setZoneMode(false);showUL=true;calib={pts:[]};svg.classList.add('drawing');status('Масштаб: щёлкните первую точку известного размера на схеме');render()};
-function calPointer(x,y){calib.pts.push([x,y]);if(calib.pts.length===1){status('Теперь вторую точку');render();return}
+function calPointer(x,y){calib.pts.push([x,y]);if(calib.measure&&calib.pts.length===2){const[[ax,ay],[bx,by]]=calib.pts;const d=Math.hypot(bx-ax,by-ay)/1000;svg.classList.remove('drawing');status('Расстояние: '+d.toFixed(2).replace('.',',')+' м (по X: '+(Math.abs(bx-ax)/1000).toFixed(2).replace('.',',')+', по Y: '+(Math.abs(by-ay)/1000).toFixed(2).replace('.',',')+')');calib=null;render();return}if(calib.pts.length===1){status('Теперь вторую точку');render();return}
   svg.classList.remove('drawing');render();$('calM').value='';$('dlgCal').showModal();$('calM').focus()}
 $('calCancel').onclick=()=>{$('dlgCal').close();calib=null;render();status('Масштаб не изменён')};
 $('calOk').onclick=()=>{const m=parseFloat(String($('calM').value).replace(',','.'));if(!(m>0)||!calib)return;const[[ax,ay],[bx,by]]=calib.pts,d=Math.hypot(bx-ax,by-ay);if(d<1)return;
