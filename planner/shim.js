@@ -27,7 +27,7 @@ async function sb(path,opt={}){
     if(r.status===401&&t===0){saveSes({accessToken:'',refreshToken:'',expiresAt:0,userId:'',email:''});continue}
     return r}}
 const WS=()=>cfg.workspace,T='/rest/v1/sportpro_floor_plans';
-const ver={};   // id → последняя известная версия
+let force=false;const ver={};   // id → последняя известная версия
 const err=(code,message)=>Object.assign(new Error(message||code),{code,message:message||code});
 
 const db={
@@ -38,7 +38,7 @@ const db={
         const r=await sb(T+'?workspace_id=eq.'+encodeURIComponent(WS())+'&deleted_at=is.null&select=id,name,plan,version,updated_at&order=updated_at.desc&limit='+lim);
         if(!r.ok)throw err('http_'+r.status,await r.text());const rows=await r.json();
         rows.forEach(x=>ver[x.id]=x.version);const sig=rows.map(x=>x.id+':'+x.version).join();
-        if(sig!==last){last=sig;cb({docs:rows.map(x=>({id:x.id,data:()=>({name:x.name,updatedAt:x.updated_at,plan:x.plan,version:x.version})}))})}
+        if(sig!==last||force){force=false;last=sig;cb({docs:rows.map(x=>({id:x.id,data:()=>({name:x.name,updatedAt:x.updated_at,plan:x.plan,version:x.version})}))})}
       }catch(e){if(ecb)ecb(e)}};
       pull();timer=setInterval(()=>{if(!stop&&!document.hidden)pull()},15000);
       document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
@@ -53,7 +53,7 @@ const db={
       const r=await sb(T,{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(Object.assign(row,{workspace_id:WS(),id,version:1}))});
       if(r.status===409)throw err('conflict','Проект с таким номером уже есть');
       if(!r.ok)throw err('http_'+r.status,await r.text());const rows=await r.json();ver[id]=rows[0].version},
-    async delete(){const r=await sb(T+'?workspace_id=eq.'+encodeURIComponent(WS())+'&id=eq.'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({deleted_at:new Date().toISOString()})});if(!r.ok)throw err('http_'+r.status)}}}
+    async delete(){const r=await sb(T+'?workspace_id=eq.'+encodeURIComponent(WS())+'&id=eq.'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({deleted_at:new Date().toISOString()})});if(!r.ok)throw err('http_'+r.status);force=true}}}
 };
 
 const assets={
@@ -79,6 +79,12 @@ const sample={
     if(a<0||z<a)throw err('ai_bad','ИИ вернул ответ не в том формате');
     try{return JSON.parse(t.slice(a,z+1))}catch(e){throw err('ai_bad','ИИ вернул повреждённый ответ, попробуйте ещё раз')}}};
 const probe=async()=>{try{const r=await sb('/functions/v1/plan-ai',{method:'OPTIONS'});return r.ok}catch(e){return false}};
+
+const archive={
+  async list(){const r=await sb(T+'?workspace_id=eq.'+encodeURIComponent(WS())+'&deleted_at=not.is.null&select=id,name,deleted_at,updated_by&order=deleted_at.desc');
+    if(!r.ok)throw err('http_'+r.status,await r.text());return r.json()},
+  async restore(id){const r=await sb(T+'?workspace_id=eq.'+encodeURIComponent(WS())+'&id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({deleted_at:null,updated_at:new Date().toISOString()})});
+    if(!r.ok)throw err('http_'+r.status,await r.text());const rows=await r.json();if(!rows.length)throw err('gone','Проект уже удалён окончательно');ver[id]=rows[0].version;force=true}};
 window.claude={use:async n=>{if(n==='sample'){if(aiOk===null)aiOk=await probe();if(!aiOk)throw err('unavailable','ИИ не подключён');return sample}if(n==='db')return db;if(n==='assets')return assets;if(n==='downloads')return downloads;throw err('unavailable','Недоступно: '+n)},
-  who:()=>ses.email,readOnly:/[?&]ro=1/.test(location.search)};
+  archive,who:()=>ses.email,readOnly:/[?&]ro=1/.test(location.search)};
 })();
