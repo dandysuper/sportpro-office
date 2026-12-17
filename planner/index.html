@@ -118,7 +118,8 @@ dialog.dlg .btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;ma
   <input id="pname" type="text" aria-label="Название проекта" placeholder="Название проекта">
   <button id="bsave" class="pri">Сохранить</button>
   <button id="bcopy">Копия</button>
-  <button id="bdelp" title="Удалить проект из общей базы">Удалить</button>
+  <button id="bdelp" title="Убрать проект в архив на 30 дней">Удалить</button>
+  <button id="barch" title="Удалённые проекты: хранятся 30 дней">Архив</button>
   <button id="bnew" title="Сохранить или закрыть текущий и начать новый проект">Новый проект</button>
   <button id="bundo" title="Ctrl+Z">Отменить</button>
   <button id="bref" title="Открыть готовый проект рядом как образец: копировать из него тренажёры и зоны">📑 Образец</button>
@@ -186,6 +187,7 @@ dialog.dlg .btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;ma
   <div class="bar"><button id="v3close" class="pri">← К плану</button><b id="v3name"></b><span class="hint">3D по текущей расстановке. Изменения вносятся на плане, затем нажмите «Посмотреть в 3D» снова.</span></div>
   <div class="box"><div class="msg" id="v3msg">Загружаю 3D-движок…</div></div>
 </div>
+<dialog id="dlgArch" style="border:1px solid var(--line);border-radius:10px;padding:18px 20px;width:min(520px,92vw)"><b style="font-size:16px">Архив проектов</b><div style="color:var(--mut);font-size:12px;margin:4px 0 10px">Удалённые проекты хранятся 30 дней, потом исчезают окончательно.</div><div id="archList" style="display:grid;gap:6px;max-height:50vh;overflow:auto"></div><div style="text-align:right;margin-top:12px"><button id="archClose">Закрыть</button></div></dialog>
 <script src="shim.js"></script>
 <script>
 {
@@ -515,10 +517,17 @@ async function save(asCopy){if(!P)return;if(!db){status('Общее хранил
   catch(e){if(e&&e.code==='conflict'&&!asCopy&&confirm('Этот проект уже изменил коллега. «ОК» — перезаписать его вашей версией; «Отмена» — не сохранять (потом можно нажать «Копия»).')){try{await db.doc('projects/'+id).set({name:P.name||'Без названия',updatedAt:new Date().toISOString(),plan:P},{force:true});dirty=false;status('Сохранено (версия коллеги перезаписана)');render();return}catch(e2){e=e2}}
     status(e&&e.code==='conflict'?'Не сохранено: проект изменил коллега':'Не удалось сохранить: '+(e&&e.message||e))}}
 $('bsave').onclick=()=>save(false);$('bcopy').onclick=()=>save(true);
+async function archFill(){const box=$('archList');box.textContent='Загружаю…';
+  try{const rows=await claude.archive.list();box.textContent='';if(!rows.length){box.textContent='Архив пуст';return}
+    rows.forEach(r=>{const left=Math.max(0,30-Math.floor((Date.now()-new Date(r.deleted_at))/864e5));const d=document.createElement('div');d.style.cssText='display:flex;gap:8px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:6px;padding:6px 8px';
+      d.innerHTML='<span><b></b><br><small style="color:var(--mut)"></small></span>';d.querySelector('b').textContent=r.name||r.id;d.querySelector('small').textContent='удалён '+new Date(r.deleted_at).toLocaleDateString('ru-RU')+(r.updated_by?' · '+r.updated_by:'')+' · осталось дней: '+left;
+      const bt=document.createElement('button');bt.textContent='Восстановить';bt.onclick=async()=>{bt.disabled=true;try{await claude.archive.restore(r.id);d.remove();status('Проект восстановлен: '+(r.name||r.id)+' — он появится в списке через несколько секунд')}catch(e){bt.disabled=false;status('Не удалось восстановить: '+(e&&e.message||e))}};d.appendChild(bt);box.appendChild(d)})}
+  catch(e){box.textContent='Не удалось загрузить архив: '+(e&&e.message||e)}}
+$('barch').onclick=()=>{$('dlgArch').showModal();archFill()};$('archClose').onclick=()=>$('dlgArch').close();
 $('bdelp').onclick=async()=>{if(!P||!pid||!db)return;const nm=P.name||pid;
-  if(!confirm('Удалить проект «'+nm+'» для всех пользователей? Отменить это действие в программе нельзя.'))return;
+  if(!confirm('Убрать проект «'+nm+'» в архив? Он исчезнет у всех пользователей. 30 дней его можно восстановить из «Архива», потом он удалится окончательно.'))return;
   try{await db.doc('projects/'+pid).delete();const i=projects.findIndex(x=>x.id===pid);if(i>=0)projects.splice(i,1);dirty=false;P=null;pid=null;
-    if(projects.length)open(projects[0].id,projects[0].plan);else{fillList();render()}status('Проект удалён: '+nm)}
+    if(projects.length)open(projects[0].id,projects[0].plan);else{fillList();render()}status('Проект в архиве: '+nm+' (восстановить — кнопка «Архив»)')}
   catch(e){status('Не удалось удалить: '+(e&&e.message||e))}};
 if(window.claude&&claude.readOnly){$('bsave').hidden=true;$('bcopy').hidden=true;document.title+=' (только чтение)'}
 // ---- схема помещения: загрузка (фото/скан/PDF) → подложка, масштаб по двум точкам, черновик стен от Claude ----
