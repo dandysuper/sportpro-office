@@ -65,6 +65,20 @@ window.__sbBlob=async src=>{const p=String(src).replace(/^sb:/,'');const r=await
 const downloads={async save({filename,data}){const b=data instanceof Blob?data:new Blob([data],{type:/\.json$/i.test(filename)?'application/json':/\.svg$/i.test(filename)?'image/svg+xml':'application/octet-stream'});
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}};
 
-window.claude={use:async n=>{if(n==='db')return db;if(n==='assets')return assets;if(n==='downloads')return downloads;throw err('unavailable','Недоступно: '+n)},
+
+const b64=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=no;r.readAsDataURL(b)});
+let aiOk=null;
+const sample={
+  async limits(){return{images:true}},
+  async json(prompt,o={}){
+    const images=[];for(const b of (o.images||[]))images.push({type:b.type||'image/jpeg',data:await b64(b)});
+    const r=await sb('/functions/v1/plan-ai',{method:'POST',body:JSON.stringify({prompt,images}),signal:o.signal});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok||d.error)throw err('ai_failed',d.error||('Ошибка ИИ '+r.status));
+    const t=String(d.text||'');const a=t.indexOf('{'),z=t.lastIndexOf('}');
+    if(a<0||z<a)throw err('ai_bad','ИИ вернул ответ не в том формате');
+    try{return JSON.parse(t.slice(a,z+1))}catch(e){throw err('ai_bad','ИИ вернул повреждённый ответ, попробуйте ещё раз')}}};
+const probe=async()=>{try{const r=await sb('/functions/v1/plan-ai',{method:'OPTIONS'});return r.ok}catch(e){return false}};
+window.claude={use:async n=>{if(n==='sample'){if(aiOk===null)aiOk=await probe();if(!aiOk)throw err('unavailable','ИИ не подключён');return sample}if(n==='db')return db;if(n==='assets')return assets;if(n==='downloads')return downloads;throw err('unavailable','Недоступно: '+n)},
   who:()=>ses.email,readOnly:/[?&]ro=1/.test(location.search)};
 })();
