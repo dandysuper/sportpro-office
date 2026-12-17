@@ -4544,6 +4544,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 (function(){
  var pi=function(s){return String(s==null?'':s).toUpperCase().replace(/[^A-Z0-9]/g,'')};
  var TMAP={ell_front:'elliptical',ell_rear:'elliptical',ell_center:'elliptical',legcurl_l:'legcurl',butterfly:'fly',halfrack:'rack',powerrack:'cage',multistation:'multi',dipstation:'dip',hack:'press45'};
+ var ART_TYPE={A607:'sled'}; /* артикулы, которых нет в HQ-каталоге: ближайшая процедурная модель */
  var st=document.createElement('style');
  st.textContent='#load,#save,#library,#back,#return,#add,#more{display:none!important}';
  document.head.appendChild(st);
@@ -4554,7 +4555,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
    var a=pi(it.article||it.sku||'');
    if(a&&keys[a])return;               /* артикул есть в каталоге движка: размеры и модель по нему */
    delete it.article;delete it.sku;
-   if(!types[it.type])it.type=TMAP[it.type]||'storage';
+   if(ART_TYPE[a])it.type=ART_TYPE[a];
+   else if(!types[it.type])it.type=TMAP[it.type]||'storage';
   });
   return plan;
  }
