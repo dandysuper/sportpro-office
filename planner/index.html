@@ -118,6 +118,7 @@ dialog.dlg .btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;ma
   <input id="pname" type="text" aria-label="Название проекта" placeholder="Название проекта">
   <button id="bsave" class="pri">Сохранить</button>
   <button id="bcopy">Копия</button>
+  <button id="bdelp" title="Удалить проект из общей базы">Удалить</button>
   <button id="bnew" title="Сохранить или закрыть текущий и начать новый проект">Новый проект</button>
   <button id="bundo" title="Ctrl+Z">Отменить</button>
   <button id="bref" title="Открыть готовый проект рядом как образец: копировать из него тренажёры и зоны">📑 Образец</button>
@@ -514,6 +515,11 @@ async function save(asCopy){if(!P)return;if(!db){status('Общее хранил
   catch(e){if(e&&e.code==='conflict'&&!asCopy&&confirm('Этот проект уже изменил коллега. «ОК» — перезаписать его вашей версией; «Отмена» — не сохранять (потом можно нажать «Копия»).')){try{await db.doc('projects/'+id).set({name:P.name||'Без названия',updatedAt:new Date().toISOString(),plan:P},{force:true});dirty=false;status('Сохранено (версия коллеги перезаписана)');render();return}catch(e2){e=e2}}
     status(e&&e.code==='conflict'?'Не сохранено: проект изменил коллега':'Не удалось сохранить: '+(e&&e.message||e))}}
 $('bsave').onclick=()=>save(false);$('bcopy').onclick=()=>save(true);
+$('bdelp').onclick=async()=>{if(!P||!pid||!db)return;const nm=P.name||pid;
+  if(!confirm('Удалить проект «'+nm+'» для всех пользователей? Отменить это действие в программе нельзя.'))return;
+  try{await db.doc('projects/'+pid).delete();const i=projects.findIndex(x=>x.id===pid);if(i>=0)projects.splice(i,1);dirty=false;P=null;pid=null;
+    if(projects.length)open(projects[0].id,projects[0].plan);else{fillList();render()}status('Проект удалён: '+nm)}
+  catch(e){status('Не удалось удалить: '+(e&&e.message||e))}};
 if(window.claude&&claude.readOnly){$('bsave').hidden=true;$('bcopy').hidden=true;document.title+=' (только чтение)'}
 // ---- схема помещения: загрузка (фото/скан/PDF) → подложка, масштаб по двум точкам, черновик стен от Claude ----
 let assetsNS=null,sampleNS=null,calib=null;
